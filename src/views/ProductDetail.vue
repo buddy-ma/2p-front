@@ -106,8 +106,28 @@
               {{ t('product.video') }}
             </h5>
             <div class="divider-fade mb-4"></div>
-            <iframe :src="product.video_link" frameborder="0" allowfullscreen width="100%" height="500"
-              class="rounded-lg"></iframe>
+            <div class="rounded-lg overflow-hidden bg-black">
+              <video
+                v-if="isProductDirectVideo"
+                :src="productVideoSrc"
+                controls
+                playsinline
+                preload="metadata"
+                class="w-full h-[280px] sm:h-[400px] md:h-[500px] object-contain"
+              ></video>
+              <iframe
+                v-else
+                :src="productEmbedVideoUrl"
+                frameborder="0"
+                allowfullscreen
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerpolicy="strict-origin-when-cross-origin"
+                width="100%"
+                height="500"
+                class="w-full h-[280px] sm:h-[400px] md:h-[500px] rounded-lg"
+                title="Product video"
+              ></iframe>
+            </div>
           </div>
 
           <!-- Description -->
@@ -648,6 +668,11 @@ import { useI18n } from '../composables/useI18n'
 import { useToast } from '../composables/useToast'
 import { useSEO } from '../composables/useSEO'
 import { BASE_URL } from '../utils/seo'
+import {
+  extractUrl,
+  getEmbedVideoUrl,
+  isDirectVideoUrl,
+} from '../utils/videoLink'
 import ProductCard from '../components/ProductCard.vue'
 import { Carousel, Slide, Pagination, Navigation } from 'vue3-carousel'
 import 'vue3-carousel/dist/carousel.css'
@@ -783,6 +808,10 @@ const maskedPhone = computed(() => {
   const phone = product.value.proprietaire.phone
   return phone.substring(0, 3) + '****'
 })
+
+const productVideoSrc = computed(() => extractUrl(product.value?.video_link))
+const isProductDirectVideo = computed(() => isDirectVideoUrl(product.value?.video_link))
+const productEmbedVideoUrl = computed(() => getEmbedVideoUrl(product.value?.video_link))
 
 const getImageUrl = (imagePath) => {
   if (!imagePath) return 'http://localhost:8000/admin_assets/images/products/1.webp'
