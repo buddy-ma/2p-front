@@ -33,20 +33,24 @@
         </div>
       </div>
 
-      <!-- Image Carousel -->
-      <div v-if="product.images && product.images.length > 0" class="mb-8">
+      <!-- Media Gallery (images, then the listing video) -->
+      <div v-if="galleryItems.length > 0" class="mb-8">
         <div class="relative">
-          <div class="overflow-hidden rounded-lg cursor-pointer" @click="openImageModal(currentImageIndex)">
+          <div v-if="!isVideoItemActive" class="overflow-hidden rounded-lg cursor-pointer" @click="openImageModal(currentImageIndex)">
             <img :src="currentImage" :alt="product.title" class="w-full h-[400px] md:h-[600px] object-cover" width="800" height="600" loading="eager" fetchpriority="high" />
           </div>
+          <div v-if="hasVideo" v-show="isVideoItemActive" class="overflow-hidden rounded-lg">
+            <ProductVideoPlayer :video-link="product.video_link" :active="isVideoItemActive && !isImageModalOpen"
+              class="w-full h-[400px] md:h-[600px]" />
+          </div>
           <!-- Navigation Arrows -->
-          <button v-if="product.images.length > 1" @click.stop="previousImage"
+          <button v-if="galleryItems.length > 1" @click.stop="previousImage"
             class="absolute left-4 top-1/2 -translate-y-1/2 bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-75 transition z-10">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
           </button>
-          <button v-if="product.images.length > 1" @click.stop="nextImage"
+          <button v-if="galleryItems.length > 1" @click.stop="nextImage"
             class="absolute right-4 top-1/2 -translate-y-1/2 bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-75 transition z-10">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -54,13 +58,20 @@
           </button>
         </div>
         <!-- Thumbnail Indicators -->
-        <div v-if="product.images.length > 1" class="flex gap-2 mt-4 overflow-x-auto">
-          <button v-for="(image, index) in product.images" :key="image.id" @click="currentImageIndex = index"
-            @dblclick="openImageModal(index)" :class="[
+        <div v-if="galleryItems.length > 1" class="flex gap-2 mt-4 overflow-x-auto">
+          <button v-for="(item, index) in galleryItems" :key="item.key" @click="currentImageIndex = index"
+            @dblclick="openImageModal(index)" :aria-label="item.isVideo ? t('product.video') : undefined" :class="[
               'flex-shrink-0 w-20 h-20 rounded-lg overflow-hidden border-2 transition cursor-pointer',
               currentImageIndex === index ? 'border-blue-600' : 'border-transparent hover:border-gray-300'
             ]">
-            <img :src="getImageUrl(image.image)" :alt="`${product.title} - Image ${index + 1}`"
+            <span v-if="item.isVideo" class="w-full h-full flex items-center justify-center bg-gray-900">
+              <span class="w-10 h-10 flex items-center justify-center rounded-full bg-white bg-opacity-90 text-gray-900">
+                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </span>
+            </span>
+            <img v-else :src="getImageUrl(item.image)" :alt="`${product.title} - Image ${index + 1}`"
               class="w-full h-full object-cover" width="80" height="80" loading="lazy" />
           </button>
         </div>
@@ -97,36 +108,6 @@
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <!-- Video -->
-          <div v-if="product.video_link" class="mb-8">
-            <h5 class="text-xl font-semibold mb-4 text-gray-900 dark:text-gray-100">
-              {{ t('product.video') }}
-            </h5>
-            <div class="divider-fade mb-4"></div>
-            <div class="rounded-lg overflow-hidden bg-black">
-              <video
-                v-if="isProductDirectVideo"
-                :src="productVideoSrc"
-                controls
-                playsinline
-                preload="metadata"
-                class="w-full h-[280px] sm:h-[400px] md:h-[500px] object-contain"
-              ></video>
-              <iframe
-                v-else
-                :src="productEmbedVideoUrl"
-                frameborder="0"
-                allowfullscreen
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                referrerpolicy="strict-origin-when-cross-origin"
-                width="100%"
-                height="500"
-                class="w-full h-[280px] sm:h-[400px] md:h-[500px] rounded-lg"
-                title="Product video"
-              ></iframe>
             </div>
           </div>
 
@@ -641,17 +622,25 @@
 
       <!-- Carousel Container -->
       <div class="w-full h-full max-w-7xl mx-auto px-4 py-20 flex items-center">
-        <Carousel v-model="modalImageIndex" :items-to-show="1" :wrap-around="true" :transition="500" class="w-full">
-          <Slide v-for="(image, index) in product.images" :key="image.id">
-            <div class="flex items-center justify-center h-full">
-              <img :src="getImageUrl(image.image)" :alt="`${product.title} - Image ${index + 1}`"
+        <Carousel v-model="modalImageIndex" :items-to-show="1" :wrap-around="true" :transition="500"
+          :mouse-drag="!isModalVideoActive" :touch-drag="!isModalVideoActive" class="w-full">
+          <Slide v-for="(item, index) in galleryItems" :key="item.key" v-slot="{ isClone }">
+            <!-- Bottom padding keeps the pagination dots clear of the player controls -->
+            <div v-if="item.isVideo" class="w-full pb-12">
+              <!-- Wrap-around clones must not mount a second player -->
+              <div v-if="isClone" class="w-full h-[70vh] bg-black"></div>
+              <ProductVideoPlayer v-else :video-link="product.video_link" :active="isModalVideoActive"
+                class="w-full h-[70vh]" />
+            </div>
+            <div v-else class="flex items-center justify-center h-full">
+              <img :src="getImageUrl(item.image)" :alt="`${product.title} - Image ${index + 1}`"
                 class="max-w-full max-h-[90vh] object-contain" />
             </div>
           </Slide>
 
           <template #addons>
-            <Navigation v-if="product.images.length > 1" />
-            <Pagination v-if="product.images.length > 1" />
+            <Navigation v-if="galleryItems.length > 1" />
+            <Pagination v-if="galleryItems.length > 1" />
           </template>
         </Carousel>
       </div>
@@ -668,12 +657,9 @@ import { useI18n } from '../composables/useI18n'
 import { useToast } from '../composables/useToast'
 import { useSEO } from '../composables/useSEO'
 import { BASE_URL } from '../utils/seo'
-import {
-  extractUrl,
-  getEmbedVideoUrl,
-  isDirectVideoUrl,
-} from '../utils/videoLink'
+import { extractUrl } from '../utils/videoLink'
 import ProductCard from '../components/ProductCard.vue'
+import ProductVideoPlayer from '../components/ProductVideoPlayer.vue'
 import { Carousel, Slide, Pagination, Navigation } from 'vue3-carousel'
 import 'vue3-carousel/dist/carousel.css'
 import AppMobileBanner from '../components/AppMobileBanner.vue'
@@ -720,12 +706,19 @@ const retryAttempts = ref(0)
 const maxRetryAttempts = ref(5)
 const isRetrying = ref(false)
 
-const currentImage = computed(() => {
-  if (!product.value?.images || product.value.images.length === 0) {
-    return 'http://localhost:8000/admin_assets/images/products/1.webp'
+const hasVideo = computed(() => Boolean(extractUrl(product.value?.video_link)))
+
+const galleryItems = computed(() => {
+  const items = (product.value?.images || []).map(({ id, image }) => ({ key: id, image, isVideo: false }))
+  if (hasVideo.value) {
+    items.push({ key: 'video', isVideo: true })
   }
-  return getImageUrl(product.value.images[currentImageIndex.value].image)
+  return items
 })
+
+const isVideoItemActive = computed(() => Boolean(galleryItems.value[currentImageIndex.value]?.isVideo))
+const isModalVideoActive = computed(() => Boolean(galleryItems.value[modalImageIndex.value]?.isVideo))
+const currentImage = computed(() => getImageUrl(galleryItems.value[currentImageIndex.value]?.image))
 
 const productExtras = computed(() => {
   if (!product.value?.extras) return []
@@ -809,10 +802,6 @@ const maskedPhone = computed(() => {
   return phone.substring(0, 3) + '****'
 })
 
-const productVideoSrc = computed(() => extractUrl(product.value?.video_link))
-const isProductDirectVideo = computed(() => isDirectVideoUrl(product.value?.video_link))
-const productEmbedVideoUrl = computed(() => getEmbedVideoUrl(product.value?.video_link))
-
 const getImageUrl = (imagePath) => {
   if (!imagePath) return 'http://localhost:8000/admin_assets/images/products/1.webp'
   return `https://cdn.2p.ma/product/images/${imagePath}`
@@ -834,16 +823,16 @@ const getProductLogoUrl = (logoPath) => {
 }
 
 const nextImage = () => {
-  if (product.value?.images && product.value.images.length > 0) {
-    currentImageIndex.value = (currentImageIndex.value + 1) % product.value.images.length
+  const count = galleryItems.value.length
+  if (count > 0) {
+    currentImageIndex.value = (currentImageIndex.value + 1) % count
   }
 }
 
 const previousImage = () => {
-  if (product.value?.images && product.value.images.length > 0) {
-    currentImageIndex.value = currentImageIndex.value === 0
-      ? product.value.images.length - 1
-      : currentImageIndex.value - 1
+  const count = galleryItems.value.length
+  if (count > 0) {
+    currentImageIndex.value = (currentImageIndex.value - 1 + count) % count
   }
 }
 
